@@ -169,13 +169,13 @@ do --helper functions
     end
 
     function writeUInt16(priv,val)
-        writeUInt8(priv,math_floor(val / 0x100))
         writeUInt8(priv,val % 0x100)
+        writeUInt8(priv,math_floor(val / 0x100))
     end
 
     function writeUInt32(priv,val)
-        writeUInt16(priv,math_floor(val / 0x10000))
         writeUInt16(priv,val % 0x10000)
+        writeUInt16(priv,math_floor(val / 0x10000))
     end
 
 	function writeIEEE754Float(priv,number)
@@ -213,50 +213,35 @@ do --helper functions
 
         local mantissaBits = math_floor(((mantissa - 1) * (2 ^ 23)) + 0.5)
         mantissaBits = mantissaBits % (2 ^ 23)
-        u32 = (sign * (2 ^ 31)) + (ieeeExponent * (2 ^ 23)) + mantissaBits
+        local u32 = (sign * (2 ^ 31)) + (ieeeExponent * (2 ^ 23)) + mantissaBits
 
         return writeUInt32(priv,u32)
 	end
 
 	function writeIEEE754Double(priv,number)
-		--sign|exponent|mantissa
-
 		if number == 0 then
-			--DENORMALISED: Exponent == 0, Mantissa != 0
-			--0|000 0000, 0000|..(0000 x12) 0001
-			--0x00000000 0x00000001
 			if 1 / number < 0 then
-				writeUInt32(priv,0x01000000)
-            	writeUInt32(priv,0x00000000)
+				writeUInt32(priv,0x00000000) -- Low bits (LE)
+            	writeUInt32(priv,0x00000001) -- High bits (LE)
 			else
             	writeUInt32(priv,0x00000000)
             	writeUInt32(priv,0x00000000)
 			end
-
 			return
 		end
 
-		--NAN: Exponent == 255, Mantissa != 0
-		--0|000 1111, 1111|..(0000 x12) 0001
-		--0x7FF00000 0x00000001
 		if number ~= number then
-            writeUInt32(priv,0x01000000)
+            writeUInt32(priv,0x00000000)
             writeUInt32(priv,0x00000F7F)
 			return
 		end
 
-		--INFINITY+: Exponent == 255, Mantissa == 0
-		--0|000 1111, 1111|..(0000 x12) 0000
-		--0x7F400000 0x00000000
 		if number == math_huge then
 			writeUInt32(priv,0x00000000)
             writeUInt32(priv,0x0000407F)
 			return
 		end
 
-		--INFINITY+: Exponent == 255, Mantissa == 0
-		--1|000 1111, 1111|..(0000 x12) 0000
-		--0xFF400000 0x00000000
 		if number == -math_huge then
 			writeUInt32(priv,0x00000000)
             writeUInt32(priv,0x000040FF)
@@ -288,7 +273,7 @@ do --helper functions
             b = mantissa_lower
         end
 
-        writeUInt32(priv,a)
         writeUInt32(priv,b)
+        writeUInt32(priv,a)
 	end
 end

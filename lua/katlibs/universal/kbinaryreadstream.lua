@@ -121,7 +121,7 @@ do --read/write
 	---@return integer
 	function KBinaryReadStream:ReadUInt16()
 		local b1,b2 = readBytes(getPriv(self),2)
-        return b1 * 0x100 + b2
+        return b1 + b2 * 0x100
 	end
 
 	local readUInt16 = KBinaryReadStream.ReadUInt16
@@ -131,7 +131,7 @@ do --read/write
 	---@return integer
 	function KBinaryReadStream:ReadUInt32()
 		local b1,b2,b3,b4 = readBytes(getPriv(self),4)
-        return b1 * 0x1000000 + b2 * 0x10000 + b3 * 0x100 + b4
+        return b1 + b2 * 0x100 + b3 * 0x10000 + b4 * 0x1000000
 	end
 
 	local readUInt32 = KBinaryReadStream.ReadUInt32
@@ -161,9 +161,10 @@ do --read/write
 	end
 
 	---SHARED, OVERRIDE<br/>
-	---Reads a 32-bit IEEE754 double from the byte stream.
+	---Reads a 32-bit IEEE754 float from the byte stream.
     function KBinaryReadStream:ReadFloat()
-        local a = readUInt32(self)
+		local b1,b2,b3,b4 = readBytes(getPriv(self), 4)
+        local a = b4 * 0x1000000 + b3 * 0x10000 + b2 * 0x100 + b1
 
         local sign = math_floor(a / (2 ^ 31)) % 2 == 1 and -1 or 1
         local exponentField = math_floor(a / (2 ^ 23)) % (2 ^ 8)
@@ -191,8 +192,12 @@ do --read/write
 	---SHARED, OVERRIDE<br/>
 	---Reads a 64-bit IEEE754 double from the byte stream.
 	function KBinaryReadStream:ReadDouble()
-        local a = readUInt32(self)
-        local b = readUInt32(self)
+        -- Doubles are 8 bytes. Read two 32-bit LE blocks and flip them for the parsing logic.
+        local lowB1,lowB2,lowB3,lowB4 = readBytes(getPriv(self), 4)
+        local highB1,highB2,highB3,highB4 = readBytes(getPriv(self), 4)
+
+        local a = highB4 * 0x1000000 + highB3 * 0x10000 + highB2 * 0x100 + highB1
+        local b = lowB4 * 0x1000000 + lowB3 * 0x10000 + lowB2 * 0x100 + lowB1
 
         local sign = math_floor(a / (2 ^ 31)) % 2 == 1 and -1 or 1
         local exponent = math_floor(a / (2 ^ 20)) % (2 ^ 11)
