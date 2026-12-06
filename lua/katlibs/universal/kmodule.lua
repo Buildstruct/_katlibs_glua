@@ -1,5 +1,9 @@
 if KModule then KModule.DisposeAll() end
 
+local GLOBAL_HOOK_BLACKLIST = {
+    KClientPostInit = true,
+}
+
 local NETSTRING_KMODULE = "KModule"
 if SERVER then util.AddNetworkString(NETSTRING_KMODULE) end
 
@@ -155,7 +159,9 @@ KModule,getPriv = KClass(function(moduleName,entryPoint,env)
                 addGlobalHook(hookFunctionsTable,hookType,onHookError)
             end
 
-            getOrAddChildTable(moduleHooks,hookType,callbackIfNewHook)[localizedHookName] = callback
+            if not GLOBAL_HOOK_BLACKLIST[hookType] then
+                getOrAddChildTable(moduleHooks,hookType,callbackIfNewHook)[localizedHookName] = callback
+            end
             getOrAddChildTable(localHooks,hookType)[localizedHookName] = callback
         end
 
@@ -295,6 +301,7 @@ KModule,getPriv = KClass(function(moduleName,entryPoint,env)
         UpdateWithNewNetstring = updateWithNewNetstring,
         RunLocalHook = runLocalHook,
         Run = run,
+        ClientInitialized = false,
     }
 end)
 
@@ -334,8 +341,9 @@ hook.Add("KatLibsLoaded","KModule",function()
             local module = activeModules[moduleName]
             if not IsValid(module) then return end
 
-            getPriv(module).RunLocalHook("KOnClientInit",ply) --@depreciated
-            getPriv(module).RunLocalHook("KClientPostInit",ply)
+            local priv = getPriv(module)
+            priv.ClientInitialized = true
+            priv.RunLocalHook("KClientPostInit",ply)
         end)
     elseif CLIENT then
         netReceiveSetup(NET_ENUMS_SETUP.INITIALIZE_WITH_NETSTRING_UIDS,function(ply)
@@ -352,6 +360,10 @@ hook.Add("KatLibsLoaded","KModule",function()
                 priv.UpdateWithNewNetstring(netstring,netUID)
             end
             priv.Run()
+
+            netStartSetup(NET_ENUMS_SETUP.INITIALIZED)
+            net.WriteString(moduleName)
+            net.SendToServer()
         end)
 
         netReceiveSetup(NET_ENUMS_SETUP.NEW_NETSTRING_UID,function(ply)
