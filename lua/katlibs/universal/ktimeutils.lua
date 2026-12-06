@@ -128,7 +128,6 @@ end
 --- - A specified quota is reached.
 --- - The coroutine returns a value that is not nil.
 --- - The coroutine returns an error. (An error is thrown at this stack level)
-
 --- <br/>
 ---Uses SysTime().<br/>
 ---@param quota number
