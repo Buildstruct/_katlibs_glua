@@ -277,6 +277,8 @@ KModule,getPriv = KClass(function(moduleName,entryPoint,env)
         moduleEnv.CompileString = function(code,id,handleError)
             return setfenv(CompileString(code,id,handleError),moduleEnv)
         end
+
+        moduleEnv._G = moduleEnv
     end
 
     local function run()
