@@ -214,6 +214,7 @@ do --helper functions
             for _,clip in pairs(modelData:GetClips()) do
                 local clipOrigin = clipMatrix * clip.Pos
                 local clipNormal = clip.Normal
+                clipNormal = Vector(clipNormal.x * modelScale.x, clipNormal.y * modelScale.y, clipNormal.z * modelScale.z)
                 _,meshVertexes = splitMesh(meshVertexes,clipOrigin,clipNormal)
             end
 
