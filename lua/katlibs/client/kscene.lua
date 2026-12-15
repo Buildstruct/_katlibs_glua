@@ -1,12 +1,10 @@
 local t_insert = table.insert
 ---@class _KSceneInternal
 local internal = {}
-table.Inherit(internal,include("kscene/handle.lua"))
-table.Inherit(internal,include("kscene/multiimesh.lua"))
-table.Inherit(internal,include("kscene/scenerender.lua"))
+include("kscene/multiimesh.lua")(internal)
+include("kscene/scenerender.lua")(internal)
+include("kscene/scenehandle.lua")(internal)
 local newHandle = internal.NewHandle
-local addToRenderStack = internal.AddToRenderStack
-local removeFromRenderStack = internal.RemoveFromRenderStack
 
 local function destroy(priv)
 	local groups = priv.DrawGroups
@@ -58,28 +56,5 @@ function KScene.GetRenderTime() return internal.GetRenderTime() end
 ---CLIENT<br/>
 ---Returns a new handle to draw this KScene with.
 function KScene:GetDrawHandle()
-	local scenePriv = getPriv(self)
-
-	local bones = {}
-	local handle,handlePriv = newHandle(bones,removeFromRenderStack)
-	local uid = handlePriv.UID
-	local modelMatrix = handlePriv.ModelMatrix
-
-	for _,drawGroup in pairs(scenePriv.DrawGroups) do
-		local studioProperties = drawGroup.StudioProperties
-		local multiMesh = drawGroup.MultiMesh
-		local renderGroup = studioProperties:GetRenderGroup()
-
-		---@cast drawGroup _KDrawGroup
-		local function draw()
-			--cant use a direct reference to the handle object here or memory leak
-			if handlePriv.NoDraw then return end
-			if not scenePriv.Valid then return end
-			multiMesh:Draw(modelMatrix,bones)
-		end
-
-		addToRenderStack(uid,drawGroup.RenderProperties,studioProperties,renderGroup,draw)
-	end
-
-	return handle
+	return newHandle(getPriv(self).DrawGroups)
 end

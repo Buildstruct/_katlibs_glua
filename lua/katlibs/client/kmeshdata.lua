@@ -23,12 +23,14 @@ local vm_Invert = vm_meta.Invert
 ---@class _KMeshDataInternal
 local internal = {}
 table.Inherit(internal,include("kmeshdata/meshdatasplit.lua"))
+table.Inherit(internal,include("kmeshdata/meshdatareflect.lua"))
 table.Inherit(internal,include("kmeshdata/meshdatastream.lua"))
 table.Inherit(internal,include("kmeshdata/studioconverter.lua"))
 local roundVector = internal.RoundVector
 local modelExists = internal.ModelExists
 local getCorrectedModelMeshes = internal.GetCorrectedModelMeshes
 local splitMesh = internal.SplitMesh
+local reflectMesh = internal.ReflectMesh
 local writeMesh = internal.WriteMesh
 local readMesh = internal.ReadMesh
 local t_insert = table.insert
@@ -79,7 +81,7 @@ do --methods
         local itr = 0
         local currKey = nil
         local current = nil
-        ---@type fun(): itr: integer?, meshVertexes: MeshVertex[]?, renderProperties: KRenderProperty?, studioProperties: KStudioProperty?
+        ---@type fun(): itr: integer?, meshVertexes: MeshVertex[]?, renderProperties: KRenderProperty[]?, studioProperties: KStudioProperty?
         return function()
             itr = itr + 1
             currKey,current = next(priv,currKey)
@@ -99,6 +101,38 @@ do --methods
         end
 
         return total
+    end
+
+    ---CLIENT<br/>
+    ---Combines another MeshData into this one.
+    ---@param other KMeshData
+    function KMeshData:Add(other)
+        local priv = getPriv(self)
+        for _,meshVertexes,renderProperties,studioProperties in other:Iterator() do
+            addMeshVertexes(priv,meshVertexes,renderProperties,studioProperties)
+        end
+    end
+
+    ---CLIENT<br/>
+    ---Splits the entire mesh along a plane.
+    ---@param origin Vector
+    ---@param normal Vector
+    function KMeshData:SplitMesh(origin,normal)
+        local priv = getPriv(self)
+        for _,data in pairs(priv) do
+            _,data.MeshVertexes = splitMesh(data.MeshVertexes,origin,normal)
+        end
+    end
+
+    ---CLIENT<br/>
+    ---Reflects the entire mesh across a plane.
+    ---@param origin Vector
+    ---@param normal Vector
+    function KMeshData:ReflectMesh(origin,normal)
+        local priv = getPriv(self)
+        for _,data in pairs(priv) do
+            data.MeshVertexes = reflectMesh(data.MeshVertexes,origin,normal)
+        end
     end
 end
 
@@ -214,7 +248,7 @@ do --helper functions
             for _,clip in pairs(modelData:GetClips()) do
                 local clipOrigin = clipMatrix * clip.Pos
                 local clipNormal = clip.Normal
-                clipNormal = Vector(clipNormal.x * modelScale.x, clipNormal.y * modelScale.y, clipNormal.z * modelScale.z)
+                clipNormal = Vector(clipNormal.x * modelScale.x,clipNormal.y * modelScale.y,clipNormal.z * modelScale.z)
                 _,meshVertexes = splitMesh(meshVertexes,clipOrigin,clipNormal)
             end
 

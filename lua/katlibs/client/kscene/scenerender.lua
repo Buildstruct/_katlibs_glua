@@ -11,167 +11,167 @@ local Y = 2
 local Z = 3
 local SUN_DISTANCE = 99999999
 
----@class _KSceneInternal
-local internal = {}
+return function(internal)
+    ---@class _KSceneInternal
+    internal = internal
 
----@type {[string]: _KRenderPropertySet}
-local propertySets = {}
+    ---@type {[string]: _KRenderPropertySet}
+    local propertySets = {}
 
----@type {[integer]: {[string]: boolean}}
-local uidHashLookup = {}
+    ---@type {[integer]: {[string]: boolean}}
+    local uidHashLookup = {}
 
-local model = KClientsideModel("models/editor/air_node.mdl")
-local function renderAllFunctions(functions)
-    --Forces the source engine to recompute the color modulation on a material by using an entity draw call
-    --This fucking sucks but I'm not sure how else to fix this issue.
-    model:Draw()
+    local model = KClientsideModel("models/editor/air_node.mdl")
+    local function renderAllFunctions(functions)
+        --Forces the source engine to recompute the color modulation on a material by using an entity draw call
+        --This fucking sucks but I'm not sure how else to fix this issue.
+        model:Draw()
 
-    for _,func in pairs(functions) do
-        func()
+        for _,func in pairs(functions) do
+            func()
+        end
     end
-end
 
-local modelLights = {
-    [SUN] = {
-        type = MATERIAL_LIGHT_POINT,
-        color = render.GetAmbientLightColor() * 0.1,
-        pos = Vector(0,0,0),
-        dir = Vector(0,0,0),
+    local modelLights = {
+        [SUN] = {
+            type = MATERIAL_LIGHT_POINT,
+            color = render.GetAmbientLightColor() * 0.1,
+            pos = Vector(0,0,0),
+            dir = Vector(0,0,0),
+        }
     }
-}
 
-local function updateGlobalModelLights()
-    local sunInfo = util_GetSunInfo()
-    if not sunInfo then return end
-    local sunColor = sunInfo.sunColor
-    local sunDirection = sunInfo.direction
+    local function updateGlobalModelLights()
+        local sunInfo = util_GetSunInfo()
+        if not sunInfo then return end
+        local sunColor = sunInfo.sunColor
+        local sunDirection = sunInfo.direction
 
-    local sunLight = modelLights[SUN]
-    v_SetUnpacked(sunLight.pos,sunColor.r * SUN_DISTANCE,sunColor.g * SUN_DISTANCE,sunColor.b * SUN_DISTANCE)
-    v_SetUnpacked(sunLight.dir,-sunDirection[X],-sunDirection[Y],-sunDirection[Z])
-end
-
-local renderTime
-hook.Add("PreRender","KScene",function()
-    updateGlobalModelLights()
-    renderTime = 0
-end)
-
-hook.Add("PreDrawOpaqueRenderables","KScene",function(_,_,drawingSkybox)
-    if drawingSkybox then return end
-
-    local st = SysTime()
-
-    r_SuppressEngineLighting(true)
-    r_SetLocalModelLights(modelLights)
-    for _,propertySet in pairs(propertySets) do
-        local renderPropertiesWrapper = propertySet.RenderPropertiesWrapper
-        renderPropertiesWrapper(renderAllFunctions,propertySet.Opaque)
+        local sunLight = modelLights[SUN]
+        v_SetUnpacked(sunLight.pos,sunColor.r * SUN_DISTANCE,sunColor.g * SUN_DISTANCE,sunColor.b * SUN_DISTANCE)
+        v_SetUnpacked(sunLight.dir,-sunDirection[X],-sunDirection[Y],-sunDirection[Z])
     end
-    r_SetLocalModelLights(nil)
-    r_SuppressEngineLighting(false)
 
-    renderTime = renderTime + (SysTime() - st)
-end)
+    local renderTime
+    hook.Add("PreRender","KScene",function()
+        updateGlobalModelLights()
+        renderTime = 0
+    end)
 
-hook.Add("PreDrawTranslucentRenderables","KScene",function(_,_,drawingSkybox)
-    if drawingSkybox then return end
+    hook.Add("PreDrawOpaqueRenderables","KScene",function(_,_,drawingSkybox)
+        if drawingSkybox then return end
 
-    local st = SysTime()
+        local st = SysTime()
 
-    r_SuppressEngineLighting(true)
-    r_SetLocalModelLights(modelLights)
-    for _,propertySet in pairs(propertySets) do
-        local renderPropertiesWrapper = propertySet.RenderPropertiesWrapper
-        renderPropertiesWrapper(renderAllFunctions,propertySet.Translucent)
-    end
-    r_SetLocalModelLights(nil)
-    r_SuppressEngineLighting(false)
+        r_SuppressEngineLighting(true)
+        r_SetLocalModelLights(modelLights)
+        for _,propertySet in pairs(propertySets) do
+            local renderPropertiesWrapper = propertySet.RenderPropertiesWrapper
+            renderPropertiesWrapper(renderAllFunctions,propertySet.Opaque)
+        end
+        r_SetLocalModelLights(nil)
+        r_SuppressEngineLighting(false)
 
-    renderTime = renderTime + (SysTime() - st)
-end)
+        renderTime = renderTime + (SysTime() - st)
+    end)
 
----@class _KDrawGroup
----@field Meshes IMesh[]
----@field RenderProperties KRenderProperty
----@field StudioProperties KStudioProperty
+    hook.Add("PreDrawTranslucentRenderables","KScene",function(_,_,drawingSkybox)
+        if drawingSkybox then return end
 
----@param renderProperties KRenderProperty[]
-local function getPropertySetOrNew(hash,renderProperties)
-    local propertySet = propertySets[hash]
-    if propertySet then return propertySet end
+        local st = SysTime()
 
-    local renderPropertiesWrapper = KRenderProperty.Compile(renderProperties)
-    ---@class _KRenderPropertySet
-    propertySet = {
-        Opaque = {},
-        Translucent = {},
-        RenderPropertiesWrapper = renderPropertiesWrapper,
-    }
-    propertySets[hash] = propertySet
-    return propertySet
-end
+        r_SuppressEngineLighting(true)
+        r_SetLocalModelLights(modelLights)
+        for _,propertySet in pairs(propertySets) do
+            local renderPropertiesWrapper = propertySet.RenderPropertiesWrapper
+            renderPropertiesWrapper(renderAllFunctions,propertySet.Translucent)
+        end
+        r_SetLocalModelLights(nil)
+        r_SuppressEngineLighting(false)
 
----@param uid integer
-local function getRegisteredHashesOrNew(uid)
-    local registeredHashes = uidHashLookup[uid]
-    if registeredHashes then return registeredHashes end
-    registeredHashes = {}
-    uidHashLookup[uid] = registeredHashes
-    return registeredHashes
-end
+        renderTime = renderTime + (SysTime() - st)
+    end)
 
-local switchAdd = {
-    [RENDERGROUP_BOTH] = function(propertySet,uid,renderFunction)
-        propertySet.Opaque[uid] = renderFunction
-        propertySet.Translucent[uid] = renderFunction
-    end,
-    [RENDERGROUP_OPAQUE] = function(propertySet,uid,renderFunction)
-        propertySet.Opaque[uid] = renderFunction
-    end,
-    [RENDERGROUP_TRANSLUCENT] = function(propertySet,uid,renderFunction)
-        propertySet.Translucent[uid] = renderFunction
-    end,
-}
+    ---@class _KSceneDrawGroup
+    ---@field MultiMesh MultiIMesh
+    ---@field RenderProperties KRenderProperty[]
+    ---@field StudioProperties KStudioProperty
 
----@param uid integer
----@param renderProperties KRenderProperty[]
----@param renderGroup integer
----@param renderFunction fun()
-function internal.AddToRenderStack(uid,renderProperties,studioProperties,renderGroup,renderFunction)
-    local hash = KRenderProperty.GetUniqueHash(renderProperties) .. tostring(studioProperties)
-    local propertySet = getPropertySetOrNew(hash,renderProperties)
-
-    local switch = switchAdd[renderGroup]
-    if switch then switch(propertySet,uid,renderFunction) end
-
-    local registeredHashes = getRegisteredHashesOrNew(uid)
-    registeredHashes[hash] = true
-end
-
----@param uid integer
-function internal.RemoveFromRenderStack(uid)
-    local registeredHashes = getRegisteredHashesOrNew(uid)
-
-    for hash,_ in pairs(registeredHashes) do
+    ---@param renderProperties KRenderProperty[]
+    local function getPropertySetOrNew(hash,renderProperties)
         local propertySet = propertySets[hash]
+        if propertySet then return propertySet end
 
-        local opaque = propertySet.Opaque
-        propertySet.Opaque[uid] = nil
-
-        local translucent = propertySet.Translucent
-        propertySet.Translucent[uid] = nil
-
-        if next(opaque) or next(translucent) then continue end
-        propertySets[hash] = nil
+        local renderPropertiesWrapper = KRenderProperty.Compile(renderProperties)
+        ---@class _KRenderPropertySet
+        propertySet = {
+            Opaque = {},
+            Translucent = {},
+            RenderPropertiesWrapper = renderPropertiesWrapper,
+        }
+        propertySets[hash] = propertySet
+        return propertySet
     end
 
-    uidHashLookup[uid] = nil
-end
+    ---@param uid integer
+    local function getRegisteredHashesOrNew(uid)
+        local registeredHashes = uidHashLookup[uid]
+        if registeredHashes then return registeredHashes end
+        registeredHashes = {}
+        uidHashLookup[uid] = registeredHashes
+        return registeredHashes
+    end
 
----@return number
-function internal.GetRenderTime()
-    return renderTime
-end
+    local switchAdd = {
+        [RENDERGROUP_BOTH] = function(propertySet,uid,renderFunction)
+            propertySet.Opaque[uid] = renderFunction
+            propertySet.Translucent[uid] = renderFunction
+        end,
+        [RENDERGROUP_OPAQUE] = function(propertySet,uid,renderFunction)
+            propertySet.Opaque[uid] = renderFunction
+        end,
+        [RENDERGROUP_TRANSLUCENT] = function(propertySet,uid,renderFunction)
+            propertySet.Translucent[uid] = renderFunction
+        end,
+    }
 
-return internal
+    ---@param uid integer
+    ---@param renderProperties KRenderProperty[]
+    ---@param renderGroup integer
+    ---@param renderFunction fun()
+    function internal.AddToRenderStack(uid,renderProperties,studioProperties,renderGroup,renderFunction)
+        local hash = KRenderProperty.GetUniqueHash(renderProperties) .. tostring(studioProperties)
+        local propertySet = getPropertySetOrNew(hash,renderProperties)
+
+        local switch = switchAdd[renderGroup]
+        if switch then switch(propertySet,uid,renderFunction) end
+
+        local registeredHashes = getRegisteredHashesOrNew(uid)
+        registeredHashes[hash] = true
+    end
+
+    ---@param uid integer
+    function internal.RemoveFromRenderStack(uid)
+        local registeredHashes = getRegisteredHashesOrNew(uid)
+
+        for hash,_ in pairs(registeredHashes) do
+            local propertySet = propertySets[hash]
+
+            local opaque = propertySet.Opaque
+            propertySet.Opaque[uid] = nil
+
+            local translucent = propertySet.Translucent
+            propertySet.Translucent[uid] = nil
+
+            if next(opaque) or next(translucent) then continue end
+            propertySets[hash] = nil
+        end
+
+        uidHashLookup[uid] = nil
+    end
+
+    ---@return number
+    function internal.GetRenderTime()
+        return renderTime
+    end
+end
