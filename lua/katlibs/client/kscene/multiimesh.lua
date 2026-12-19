@@ -16,7 +16,8 @@ local mesh_BoneData = mesh.BoneData
 local mesh_Color = mesh.Color
 local mesh_AdvanceVertex = mesh.AdvanceVertex
 local mesh_End = mesh.End
-local empty = {}
+local emptyTable = {}
+local emptyMatrix = Matrix()
 
 return function(internal)
     ---@class _KSceneInternal
@@ -37,20 +38,16 @@ return function(internal)
     local buffer = {}
     local function getBoneSlice(allBones,offset)
         for i = 1,MAX_BONES do
-            buffer[i] = nil
-        end
-
-        for i = 1,MAX_BONES do
             local idx = offset + i
             local bone = allBones[idx]
-            if bone then buffer[i] = bone end
+            buffer[i] = bone or emptyMatrix
         end
 
         return buffer
     end
 
     function MultiIMesh:Draw(bones)
-        bones = bones or empty
+        bones = bones or emptyTable
 
         for i = 1,#self.Meshes do
             local entry = self.Meshes[i]
