@@ -1,5 +1,5 @@
 local MAX_VERTS = 65535
-local MAX_BONES = 52
+local MAX_BONES = BRANCH == "unknown" and 51 or 52
 
 ---@class IMesh
 local im_meta = FindMetaTable("IMesh")
