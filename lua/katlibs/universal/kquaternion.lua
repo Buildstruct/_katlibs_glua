@@ -36,9 +36,9 @@ local I = 1
 local J = 2
 local K = 3
 
-local sign
 local multiplyByNumber,multiplyByQuat,multiplyByVector
 local divideByNumber,inverseDividedByNumber,divideByQuat
+local quatFromBasis
 local getPriv,copy,q_unpack
 
 do --constructors
@@ -87,6 +87,15 @@ do --constructors
     end
 
     ---SHARED, STATIC<br/>
+    ---Creates a new KQuaternion from forward and up unit vectors.
+    ---@return KQuaternion
+    function KQuaternion.FromForwardUp(forward,up)
+        local new = KQuaternion(0,0,0,0)
+        new:SetForwardUp(forward,up)
+        return new
+    end
+
+    ---SHARED, STATIC<br/>
     ---Creates a new Identity KQuaternion.
     ---@return KQuaternion
     function KQuaternion.FromIdentity()
@@ -109,20 +118,17 @@ do --set/get
     ---@return number,Vector
     function KQuaternion:GetAxisAngle(v)
         v = v or Vector(0,0,0)
-        local priv = getPriv(self)
+        local r,i,j,k = q_unpack(getPriv(self))
 
-        local r = priv[R]
-        local a = 2.0 * m_acos(r)
-        local divider = m_sqrt(1.0 - r * r)
+        if r < 0 then r,i,j,k = -r,-i,-j,-k end
 
-        if divider ~= 0.0 then
-            v_SetUnpacked(v,
-                priv[I] / divider,
-                priv[J] / divider,
-                priv[K] / divider
-            )
+        local sinHalf = m_sqrt(i * i + j * j + k * k)
+        local a = 2.0 * m_atan2(sinHalf,r)
+
+        if sinHalf > 0 then
+            v_SetUnpacked(v,i / sinHalf,j / sinHalf,k / sinHalf)
         else
-            v.x = 1
+            v_SetUnpacked(v,1,0,0)
         end
 
         return m_deg(a),v
@@ -134,15 +140,24 @@ do --set/get
     ---@param v Vector
     function KQuaternion:SetAxisAngle(a,v)
         local priv = getPriv(self)
-        local r = m_rad(a)
-        local c = m_sin(r / 2.0)
-
-        v_Normalize(v)
         local x,y,z = v_Unpack(v)
-        priv[R] = m_cos(r / 2.0)
-        priv[I] = c * x
-        priv[J] = c * y
-        priv[K] = c * z
+        local len = m_sqrt(x * x + y * y + z * z)
+
+        if len <= 0 then
+            priv[R] = 1
+            priv[I] = 0
+            priv[J] = 0
+            priv[K] = 0
+            return
+        end
+
+        local half = m_rad(a) * 0.5
+        local s = m_sin(half) / len
+
+        priv[R] = m_cos(half)
+        priv[I] = x * s
+        priv[J] = y * s
+        priv[K] = z * s
     end
 
     local scale = Vector()
@@ -179,13 +194,14 @@ do --set/get
         local priv = getPriv(self)
         local m11,m12,m13,_,m21,m22,m23,_,m31,m32,m33 = vm_Unpack(m)
 
-        priv[R] = m_sqrt(m_max(0,1 + m11 + m22 + m33)) / 2
-        local i = m_sqrt(m_max(0,1 + m11 - m22 - m33)) / 2
-        local j = m_sqrt(m_max(0,1 - m11 + m22 - m33)) / 2
-        local k = m_sqrt(m_max(0,1 - m11 - m22 + m33)) / 2
-        priv[I] = i * sign(i * (m32 - m23))
-        priv[J] = j * sign(j * (m13 - m31))
-        priv[K] = k * sign(k * (m21 - m12))
+        local sx = m_sqrt(m11 * m11 + m21 * m21 + m31 * m31)
+        local sy = m_sqrt(m12 * m12 + m22 * m22 + m32 * m32)
+        local sz = m_sqrt(m13 * m13 + m23 * m23 + m33 * m33)
+        if sx > 0 then m11,m21,m31 = m11 / sx,m21 / sx, m31 / sx end
+        if sy > 0 then m12,m22,m32 = m12 / sy,m22 / sy, m32 / sy end
+        if sz > 0 then m13,m23,m33 = m13 / sz,m23 / sz, m33 / sz end
+
+        quatFromBasis(priv,m11,m12,m13,m21,m22,m23,m31,m32,m33)
     end
 
     ---SHARED<br/>
@@ -200,18 +216,18 @@ do --set/get
         local pitch,yaw,roll
         local sinp = 2.0 * (r * j - k * i)
         if m_abs(sinp) >= 1 then
-            pitch = m_clamp(m_deg(m_pi / 2),-90,90)
+            pitch = sinp > 0 and 90 or -90
         else
             pitch = m_deg(m_asin(sinp))
         end
 
         local siny_cosp = 2.0 * (r * k + i * j)
         local cosy_cosp = 1.0 - 2.0 * (j * j + k * k)
-        yaw = m_deg(m_atan2(siny_cosp, cosy_cosp))
+        yaw = m_deg(m_atan2(siny_cosp,cosy_cosp))
 
         local sinr_cosp = 2.0 * (r * i + j * k)
         local cosr_cosp = 1.0 - 2.0 * (i * i + j * j)
-        roll = m_deg(m_atan2(sinr_cosp, cosr_cosp))
+        roll = m_deg(m_atan2(sinr_cosp,cosr_cosp))
 
         a_SetUnpacked(ang,pitch,yaw,roll)
         return ang
@@ -238,6 +254,64 @@ do --set/get
         priv[I] = cy * sr * cp - sy * cr * sp
         priv[J] = cy * cr * sp + sy * sr * cp
         priv[K] = sy * cr * cp - cy * sr * sp
+    end
+
+    ---SHARED<br/>
+    ---Gets the forward and up unit vectors of the quaternion's rotation.<br/>
+    ---GARBAGE EFFICIENT: Does not create any new objects if an object is passed in.
+    ---@param forward? Vector An optional Angle to pass in to populate instead of creating a new Angle.
+    ---@param up? Vector An optional Angle to pass in to populate instead of creating a new Angle.
+    ---@return Vector,Vector
+    function KQuaternion:GetForwardUp(forward,up)
+        forward = forward or Vector(0,0,0)
+        up = up or Vector(0,0,0)
+
+        v_SetUnpacked(forward,1,0,0)
+        v_SetUnpacked(up,0,0,1)
+
+        if self:GetLengthSqr() <= 0 then return forward,up end
+
+        local priv = getPriv(self)
+        multiplyByVector(forward,priv,forward)
+        multiplyByVector(up,priv,up)
+
+        v_Normalize(forward)
+        v_Normalize(up)
+
+        return forward,up
+    end
+
+    ---SHARED<br/>
+    ---Sets the forward and up unit vectors of the quaternion's rotation.
+    function KQuaternion:SetForwardUp(forward,up)
+        local fx,fy,fz = v_Unpack(forward)
+        local flen = m_sqrt(fx * fx + fy * fy + fz * fz)
+        if flen <= 0 then
+            self:Identity()
+            return
+        end
+        fx,fy,fz = fx / flen, fy / flen, fz / flen
+
+        local ux,uy,uz = v_Unpack(up)
+        local d = ux * fx + uy * fy + uz * fz
+        ux,uy,uz = ux - fx * d, uy - fy * d, uz - fz * d
+
+        local ulen = m_sqrt(ux * ux + uy * uy + uz * uz)
+        if ulen < EPSILON_QUATERNION then
+            ux,uy,uz = 0,0,1
+            if m_abs(fz) > 0.999 then ux,uy,uz = 0,1,0 end
+
+            d = ux * fx + uy * fy + uz * fz
+            ux,uy,uz = ux - fx * d, uy - fy * d, uz - fz * d
+            ulen = m_sqrt(ux * ux + uy * uy + uz * uz)
+        end
+        ux,uy,uz = ux / ulen, uy / ulen, uz / ulen
+
+        local lx = uy * fz - uz * fy
+        local ly = uz * fx - ux * fz
+        local lz = ux * fy - uy * fx
+
+        quatFromBasis(getPriv(self),fx,lx,ux,fy,ly,uy,fz,lz,uz)
     end
 
     ---SHARED<br/>
@@ -431,25 +505,41 @@ do --special operations
         local r1,i1,j1,k1 = q_unpack(getPriv(q1))
         local r2,i2,j2,k2 = q_unpack(getPriv(q2))
 
-        local cosHalfTheta = r1 * r2 + i1 * i2 + j1 * j2 + k1 * k2
-        if m_abs(cosHalfTheta) >= 1.0 then return end
+        local cosTheta = r1 * r2 + i1 * i2 + j1 * j2 + k1 * k2
 
-        local halfTheta = m_acos(cosHalfTheta)
-        local sinHalfTheta = m_sqrt(1.0 - cosHalfTheta * cosHalfTheta)
-
-        if m_abs(sinHalfTheta) < EPSILON_QUATERNION then
-            priv[R] = r1 * 0.5 + r2 * 0.5
-            priv[I] = i1 * 0.5 + i2 * 0.5
-            priv[J] = j1 * 0.5 + j2 * 0.5
-            priv[K] = k1 * 0.5 + k2 * 0.5
-        else
-            local ratioA = m_sin((1 - t) * halfTheta) / sinHalfTheta
-            local ratioB = m_sin(t * halfTheta) / sinHalfTheta
-            priv[R] = r1 * ratioA + r2 * ratioB
-            priv[I] = i1 * ratioA + i2 * ratioB
-            priv[J] = j1 * ratioA + j2 * ratioB
-            priv[K] = k1 * ratioA + k2 * ratioB
+        if cosTheta < 0 then
+            r2,i2,j2,k2 = -r2,-i2,-j2,-k2
+            cosTheta = -cosTheta
         end
+        cosTheta = m_clamp(cosTheta,-1,1)
+
+        local r,i,j,k
+        if cosTheta > 1 - EPSILON_QUATERNION then
+            r = r1 + (r2 - r1) * t
+            i = i1 + (i2 - i1) * t
+            j = j1 + (j2 - j1) * t
+            k = k1 + (k2 - k1) * t
+
+            local len = m_sqrt(r * r + i * i + j * j + k * k)
+            if len > 0 then
+                r,i,j,k = r / len,i / len,j / len,k / len
+            end
+        else
+            local theta = m_acos(cosTheta)
+            local sinTheta = m_sqrt(1.0 - cosTheta * cosTheta)
+            local ratioA = m_sin((1 - t) * theta) / sinTheta
+            local ratioB = m_sin(t * theta) / sinTheta
+
+            r = r1 * ratioA + r2 * ratioB
+            i = i1 * ratioA + i2 * ratioB
+            j = j1 * ratioA + j2 * ratioB
+            k = k1 * ratioA + k2 * ratioB
+        end
+
+        priv[R] = r
+        priv[I] = i
+        priv[J] = j
+        priv[K] = k
     end
 
     ---SHARED, STATIC<br/>
@@ -647,6 +737,42 @@ do --helper functions
         )
     end
 
+    function quatFromBasis(priv,m11,m12,m13,m21,m22,m23,m31,m32,m33)
+        local trace = m11 + m22 + m33
+        local r,i,j,k
+
+        if trace > 0 then
+            local s = 2.0 * m_sqrt(trace + 1.0)
+            r = 0.25 * s
+            i = (m32 - m23) / s
+            j = (m13 - m31) / s
+            k = (m21 - m12) / s
+        elseif m11 > m22 and m11 > m33 then
+            local s = 2.0 * m_sqrt(1.0 + m11 - m22 - m33)
+            r = (m32 - m23) / s
+            i = 0.25 * s
+            j = (m12 + m21) / s
+            k = (m13 + m31) / s
+        elseif m22 > m33 then
+            local s = 2.0 * m_sqrt(1.0 + m22 - m11 - m33)
+            r = (m13 - m31) / s
+            i = (m12 + m21) / s
+            j = 0.25 * s
+            k = (m23 + m32) / s
+        else
+            local s = 2.0 * m_sqrt(1.0 + m33 - m11 - m22)
+            r = (m21 - m12) / s
+            i = (m13 + m31) / s
+            j = (m23 + m32) / s
+            k = 0.25 * s
+        end
+
+        priv[R] = r
+        priv[I] = i
+        priv[J] = j
+        priv[K] = k
+    end
+
     function copy(priv)
         return KQuaternion(priv[R],priv[I],priv[J],priv[K])
     end
@@ -658,9 +784,5 @@ do --helper functions
         local k = priv[K]
 
         return r,i,j,k
-    end
-
-    function sign(n)
-        return n > 0 and 1 or -1
     end
 end
