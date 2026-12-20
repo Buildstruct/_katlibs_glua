@@ -1,3 +1,6 @@
+local VERSION = 0
+local SIGNATURE = 0x5349564B
+
 ---Garry's mod datatype for holding triangle data.<br/>
 ---https://wiki.facepunch.com/gmod/Structures/MeshVertex
 ---@class MeshVertex
@@ -144,6 +147,10 @@ do --static functions
 	---@param taskToken KTaskToken?
     function KMeshData.WriteToStream(stream,meshData,taskToken)
         local priv = getPriv(meshData)
+
+        stream:WriteUInt32(SIGNATURE)
+        stream:WriteUInt16(VERSION)
+
         local meshCount = table.Count(priv)
         stream:WriteUInt8(meshCount)
 
@@ -164,6 +171,11 @@ do --static functions
 	---@param taskToken KTaskToken?
     ---@return KMeshData
     function KMeshData.ReadFromStream(stream,taskToken)
+        assert(stream:ReadUInt32() == SIGNATURE,"Data does not match KMeshData signature.")
+
+        local dataVersion = stream:ReadUInt16()
+        assert(dataVersion <= VERSION,"Data's version exceeds that of the loaded library. Please update.")
+
 		local new = KMeshData()
         local priv = getPriv(new)
 

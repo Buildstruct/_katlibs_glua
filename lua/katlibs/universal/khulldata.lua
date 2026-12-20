@@ -1,3 +1,6 @@
+local VERSION = 0
+local SIGNATURE = 0x5958504B
+
 local getPriv
 ---SHARED<br/>
 ---Serializable physics hull datatype and physics hull utility class.
@@ -63,6 +66,10 @@ end
 ---@param taskToken KTaskToken?
 function KHullData.WriteToStream(stream,hullData,taskToken)
     local priv = getPriv(hullData)
+
+    stream:WriteUInt32(SIGNATURE)
+    stream:WriteUInt16(VERSION)
+
     local convexCount = #priv
     stream:WriteUInt16(convexCount)
 
@@ -85,6 +92,11 @@ end
 ---@param taskToken KTaskToken?
 ---@return KHullData
 function KHullData.ReadFromStream(stream,taskToken)
+    assert(stream:ReadUInt32() == SIGNATURE,"Data does not match KHullData signature.")
+
+    local dataVersion = stream:ReadUInt16()
+    assert(dataVersion <= VERSION,"Data's version exceeds that of the loaded library. Please update.")
+
     local new = KHullData()
     local priv = getPriv(new)
 
