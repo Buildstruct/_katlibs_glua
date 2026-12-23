@@ -193,7 +193,6 @@ do --static functions
             t_concat(setupCalls,"\n"),
             t_concat(cleanupCalls,"\n"))
 
-        file.Write(string.format("rproperty_%s.txt",KRenderProperty.GetUniqueHash(properties)),code)
         local getRenderFunc = CompileString(code,"KRenderProperty")
         setfenv(getRenderFunc,env)
         return getRenderFunc()
