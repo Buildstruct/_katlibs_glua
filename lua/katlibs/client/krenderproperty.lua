@@ -1,3 +1,5 @@
+local SIGNATURE = 0x5250524B
+
 local RENDERFUNCTION_TEMPLATE =
 [[
 %s
@@ -57,20 +59,33 @@ do --methods
 end
 
 do --static functions
-    local jsonConstructors = {}
+    ---@class KRenderPropertyRegisterParams
+    ---@field Version integer
+    ---@field PropertyID string
+    ---@field Constructor function
+
+    local registeredProperties = {}
     local instantiate = getPriv(KRenderProperty).Instantiate
     ---CLIENT, STATIC<br/>
     ---Defines a new savable visual property that modifies a render call.<br/>
     --- - <b>Ensure all constructor arguments are JSON serializable!<b><br/>
-    ---@param propertyID string
-    ---@param constructor fun(...): KVP_PropertyInfo
+    ---@param params KRenderPropertyRegisterParams
     ---@return fun(...): KRenderProperty
-    function KRenderProperty.Register(propertyID,constructor)
-        jsonConstructors[propertyID] = constructor
+    function KRenderProperty.Register(params)
+        local version = params.Version
+        local propertyID = params.PropertyID
+        local constructor = params.Constructor
+
+        registeredProperties[propertyID] = {
+            Constructor = constructor,
+            Version = version,
+        }
+
         return function(...)
             local propertyInfo = constructor(...)
 
             return instantiate({
+                Version = version,
                 PropertyID = propertyID,
                 JsonParameters = {...},
                 PreRenderCall = propertyInfo.PreRenderCall,
@@ -87,9 +102,11 @@ do --static functions
     ---@param properties KRenderProperty[]
     function KRenderProperty.WriteToStream(stream,properties)
         local count = #properties
+        stream:WriteUInt32(SIGNATURE)
         stream:WriteUInt8(count)
         for i = 1,count do
             local priv = getPriv(properties[i])
+            stream:WriteUInt16(priv.Version)
             stream:WriteString(priv.PropertyID)
             stream:WriteString(util_TableToJSON(priv.JsonParameters))
         end
@@ -100,15 +117,20 @@ do --static functions
     ---@param stream KReadStream
     ---@return KRenderProperty[]
     function KRenderProperty.ReadFromStream(stream)
+        assert(stream:ReadUInt32() == SIGNATURE,"Data does not match KRenderProperty signature.")
+
         local count = stream:ReadUInt8()
         local result = {}
 
         for _ = 1,count do
+            local dataVersion = stream:ReadUInt16()
             local propertyID = stream:ReadString()
-            local constructor = jsonConstructors[propertyID]
+            local registeredProperty = registeredProperties[propertyID]
+            assert(dataVersion <= registeredProperty.Version,"Data's version exceeds that of the loaded library. Please update.")
+
             local parameters = JSONToSequentialTable(stream:ReadString())
 
-            local propertyInfo = constructor(unpack(parameters))
+            local propertyInfo = registeredProperty.Constructor(unpack(parameters))
             t_insert(result,instantiate({
                 PropertyID = propertyID,
                 JsonParameters = parameters,
@@ -203,59 +225,63 @@ do --implementations
     ---CLIENT<br/>
     ---Forces all future draw operations to use a specific IMaterial.
     ---@type fun(materialName: string) : KRenderProperty
-    KRenderProperty.ModelMaterialOverride = KRenderProperty.Register(
-        "ModelMaterialOverride",
-        function(materialName)
+    KRenderProperty.ModelMaterialOverride = KRenderProperty.Register({
+        Version = 0,
+        PropertyID = "ModelMaterialOverride",
+        Constructor = function(materialName)
             return {
                 PreRenderCall = render.ModelMaterialOverride,
                 PreRenderCallParameters = {Material(materialName)},
                 PostRenderCall = render.ModelMaterialOverride,
             }
-        end
-    )
+        end,
+    })
 
     ---CLIENT<br/>
     ---Sets the color modulation for upcoming render operations, such as rendering models.
     ---@type fun(red: number, green: number, blue: number) : KRenderProperty
-    KRenderProperty.ColorModulation = KRenderProperty.Register(
-        "ColorModulation",
-        function(red,green,blue)
+    KRenderProperty.ColorModulation = KRenderProperty.Register({
+        Version = 0,
+        PropertyID = "ColorModulation",
+        Constructor = function(red,green,blue)
             return {
                 PreRenderCall = render.SetColorModulation,
                 PreRenderCallParameters = {red,green,blue},
                 PostRenderCall = render.SetColorModulation,
                 PostRenderParameters = {1,1,1},
             }
-        end
-    )
+        end,
+    })
 
     ---CLIENT<br/>
     ---Sets the alpha blending (or transparency) for upcoming render operations.
     ---@type fun(alpha: number) : KRenderProperty
-    KRenderProperty.Blend = KRenderProperty.Register(
-        "Blend",
-        function(alpha)
+    KRenderProperty.Blend = KRenderProperty.Register({
+        Version = 0,
+        PropertyID = "Blend",
+        Constructor = function(alpha)
             return {
                 PreRenderCall = render.SetBlend,
                 PreRenderCallParameters = {alpha},
             }
-        end
-    )
+        end,
+    })
 
     ---CLIENT<br/>
     ---Suppresses or enables any engine lighting for any upcoming render operation.
     ---@type fun() : KRenderProperty
-    KRenderProperty.SuppressEngineLighting = KRenderProperty.Register(
-        "SuppressEngineLighting",
-        function()
+    KRenderProperty.SuppressEngineLighting = KRenderProperty.Register({
+        Version = 0,
+        PropertyID = "SuppressEngineLighting",
+        Constructor = function()
             return {
                 PreRenderCall = render.SuppressEngineLighting,
                 PreRenderCallParameters = {true},
                 PostRenderCall = render.SuppressEngineLighting,
                 PostRenderParameters = {false},
             }
-        end
-    )
+        end,
+    })
 end
 
 do --helper functions
