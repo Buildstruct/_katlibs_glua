@@ -1,3 +1,4 @@
+local DEFAULT_STYLE_INDEX = 1
 local BOX_FRONT = BOX_FRONT
 local BOX_BACK = BOX_BACK
 local BOX_RIGHT = BOX_RIGHT
@@ -116,8 +117,9 @@ return function(internal)
 
     local uidItr = 0
     ---@param drawGroups _KSceneDrawGroup[]
+    ---@param styleID? number
     ---@return KSceneHandle
-    function internal.NewHandle(drawGroups)
+    function internal.NewHandle(drawGroups,styleID)
         local uid = uidItr + 1
         uidItr = uid
 
@@ -136,9 +138,8 @@ return function(internal)
         }
 
         for _,drawGroup in pairs(priv.DrawGroups) do
-            local studioProperties = drawGroup.StudioProperties
             local multiMesh = drawGroup.MultiMesh
-            local renderGroup = studioProperties:GetRenderGroup() or RENDERGROUP_OPAQUE
+            local renderGroup = drawGroup.RenderGroup
 
             local function draw()
                 if not mm_IsValid(multiMesh) then
@@ -156,7 +157,9 @@ return function(internal)
                 c_PopModelMatrix()
             end
 
-            internal.AddToRenderStack(uid,drawGroup.RenderProperties,studioProperties,renderGroup,draw)
+            local styleOptions = drawGroup.RenderStyles
+            local renderStyle = styleID and styleOptions[styleID] or styleOptions[DEFAULT_STYLE_INDEX]
+            internal.AddToRenderStack(uid,renderStyle,renderGroup,draw)
         end
 
         return instantiate(priv)

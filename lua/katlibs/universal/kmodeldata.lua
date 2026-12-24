@@ -305,8 +305,8 @@ if SERVER then return end
 
 ---CLIENT<br/>
 ---Gets the KRenderProperties of this KModelData.
----@return KRenderProperty[]
-function KModelData:GetRenderProperties()
+---@return KRenderStyle
+function KModelData:GetRenderStyle()
     local priv = getPriv(self)
     local renderProperties = {}
 
@@ -321,13 +321,5 @@ function KModelData:GetRenderProperties()
         table.insert(renderProperties,KRenderProperty.ModelMaterialOverride(material))
     end
 
-    return renderProperties
-end
-
----CLIENT<br/>
----Gets the KStudioProperties of this KModelData.
----@return KStudioProperty
-function KModelData:GetStudioProperties()
-    local priv = getPriv(self)
-    return KStudioProperty(priv.RenderMode, priv.RenderGroup)
+    return KRenderStyle(renderProperties)
 end

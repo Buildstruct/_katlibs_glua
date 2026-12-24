@@ -94,15 +94,15 @@ return function(internal)
 
     ---@class _KSceneDrawGroup
     ---@field MultiMesh MultiIMesh
-    ---@field RenderProperties KRenderProperty[]
-    ---@field StudioProperties KStudioProperty
+    ---@field RenderStyles KRenderStyle[]
+    ---@field RenderGroup number
 
-    ---@param renderProperties KRenderProperty[]
-    local function getPropertySetOrNew(hash,renderProperties)
+    ---@param renderStyle KRenderStyle
+    local function getPropertySetOrNew(hash,renderStyle)
         local propertySet = propertySets[hash]
         if propertySet then return propertySet end
 
-        local renderPropertiesWrapper = KRenderProperty.Compile(renderProperties)
+        local renderPropertiesWrapper = renderStyle:Compile()
         ---@class _KRenderPropertySet
         propertySet = {
             Opaque = {},
@@ -136,12 +136,12 @@ return function(internal)
     }
 
     ---@param uid integer
-    ---@param renderProperties KRenderProperty[]
+    ---@param renderStyle KRenderStyle
     ---@param renderGroup integer
     ---@param renderFunction fun()
-    function internal.AddToRenderStack(uid,renderProperties,studioProperties,renderGroup,renderFunction)
-        local hash = KRenderProperty.GetUniqueHash(renderProperties) .. tostring(studioProperties)
-        local propertySet = getPropertySetOrNew(hash,renderProperties)
+    function internal.AddToRenderStack(uid,renderStyle,renderGroup,renderFunction)
+        local hash = renderStyle:GetUniqueHash() .. tostring(renderGroup)
+        local propertySet = getPropertySetOrNew(hash,renderStyle)
 
         local switch = switchAdd[renderGroup]
         if switch then switch(propertySet,uid,renderFunction) end

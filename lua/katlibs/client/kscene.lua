@@ -24,13 +24,13 @@ local getPriv
 KScene,getPriv = KClass(function(meshData)
 	local drawGroups = {}
 
-	for _,meshVertexes,renderProperties,studioProperties in meshData:Iterator() do
+	for _,meshVertexes,renderStyles,renderGroup in meshData:Iterator() do
 		local multiMesh = internal.BuildMultiMeshFromTriangles(meshVertexes)
 
 		t_insert(drawGroups,{
 			MultiMesh = multiMesh,
-			RenderProperties = renderProperties,
-			StudioProperties = studioProperties,
+			RenderStyles = renderStyles,
+			RenderGroup = renderGroup,
 		})
 	end
 
@@ -55,6 +55,7 @@ function KScene.GetRenderTime() return internal.GetRenderTime() end
 
 ---CLIENT<br/>
 ---Returns a new handle to draw this KScene with.
-function KScene:GetDrawHandle()
-	return newHandle(getPriv(self).DrawGroups)
+---@param styleID? number
+function KScene:GetDrawHandle(styleID)
+	return newHandle(getPriv(self).DrawGroups,styleID)
 end
